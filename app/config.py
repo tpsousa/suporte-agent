@@ -1,0 +1,30 @@
+"""Configurações da aplicação carregadas de variáveis de ambiente."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Configurações da aplicação."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = "dev"
+    llm_provider: str = "deepseek"
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.deepseek.com"
+    llm_model: str = "deepseek-chat"
+    intent_confidence_threshold: float = 0.7
+    database_url: str = "sqlite:///./data/app.db"
+    chroma_path: str = "./data/chroma"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Retorna as configurações da aplicação com cache."""
+    return Settings()
