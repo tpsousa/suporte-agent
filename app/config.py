@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     llm_provider: str = "deepseek"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
-    llm_model: str = "deepseek-chat"
+    llm_model: str = "deepseek-v4-flash"
     intent_confidence_threshold: float = 0.7
     database_url: str = "sqlite:///./data/app.db"
     chroma_path: str = "./data/chroma"

@@ -1,0 +1,30 @@
+{"message": "Minha internet caiu e a luz do roteador está vermelha, o que faço?", "expected": "sem_internet"}
+{"message": "Tô sem conexão desde ontem, nem o wi-fi aparece no celular", "expected": "sem_internet"}
+{"message": "Nao consigo navegar, a pagina nao abre de jeito nenhum", "expected": "sem_internet"}
+{"message": "A net aqui de casa parou depois da chuva, tem previsao de volta?", "expected": "sem_internet"}
+{"message": "Meu modem ta sem sinal, ja reiniciei e nada", "expected": "sem_internet"}
+{"message": "Minha internet está muito lenta hoje, demora tudo pra carregar", "expected": "internet_lenta"}
+{"message": "A net ta horrivel, o video trava toda hora", "expected": "internet_lenta"}
+{"message": "Por que a conexão fica caindo e voltando durante o dia?", "expected": "internet_lenta"}
+{"message": "O sinal do wi-fi chega fraco no quarto, tem como melhorar?", "expected": "internet_lenta"}
+{"message": "A velocidade está abaixo do contratado, o teste deu 10 mega", "expected": "internet_lenta"}
+{"message": "Quero a segunda via da minha fatura de dezembro", "expected": "fatura_boleto"}
+{"message": "Nao recebi o boleto deste mes, como faço pra pagar?", "expected": "fatura_boleto"}
+{"message": "Meu pagamento nao consta no sistema, enviei o comprovante", "expected": "fatura_boleto"}
+{"message": "Posso mudar o vencimento da minha conta?", "expected": "fatura_boleto"}
+{"message": "A fatura veio com valor errado, cobraram a mais", "expected": "fatura_boleto"}
+{"message": "Quero aumentar meu plano para 500 mega", "expected": "mudanca_plano"}
+{"message": "Tem plano mais barato com internet e telefone?", "expected": "mudanca_plano"}
+{"message": "Como faço pra mudar de plano sem trocar o modem?", "expected": "mudanca_plano"}
+{"message": "Quero colocar TV junto no meu pacote", "expected": "mudanca_plano"}
+{"message": "Meu plano atual é 200 mega, queria um upgrade", "expected": "mudanca_plano"}
+{"message": "Estou muito insatisfeito com o atendimento, ninguém resolve nada", "expected": "reclamacao"}
+{"message": "Faz três dias que abri chamado e ninguém veio, um absurdo", "expected": "reclamacao"}
+{"message": "Quero cancelar o contrato, o serviço é péssimo", "expected": "reclamacao"}
+{"message": "Já liguei várias vezes e continuo sem solução, quero falar com o gerente", "expected": "reclamacao"}
+{"message": "Cobrança indevida e descaso, vou reclamar na Anatel", "expected": "reclamacao"}
+{"message": "Bom dia, tudo bem?", "expected": "outros"}
+{"message": "Qual o horário de funcionamento da loja?", "expected": "outros"}
+{"message": "Vocês trabalham com instalação em apartamento novo?", "expected": "outros"}
+{"message": "Preciso do número do protocolo do atendimento anterior", "expected": "outros"}
+{"message": "Oi, queria saber se tem cobertura no bairro Jardim América", "expected": "outros"}
