@@ -6,9 +6,25 @@ from collections import Counter
 from pathlib import Path
 
 from app.agent.intent import Intent, classify_intent
-from app.llm.deepseek import DeepSeekClient
+from app.llm.base import LLMClient, LLMError
+from app.llm.openai_compat import OpenAICompatibleClient
 
 EVAL_PATH = Path(__file__).resolve().parents[1] / "data" / "eval" / "intents.jsonl"
+
+
+class _ErrorTrackingLLM:
+    """Encapsula o cliente real e guarda o último LLMError para diagnóstico."""
+
+    def __init__(self, client: LLMClient) -> None:
+        self._client = client
+        self.last_error: LLMError | None = None
+
+    async def complete_json(self, system: str, user: str) -> str:
+        try:
+            return await self._client.complete_json(system, user)
+        except LLMError as error:
+            self.last_error = error
+            raise
 
 
 def _load_examples(path: Path) -> list[dict[str, str]]:
@@ -29,26 +45,51 @@ def _load_examples(path: Path) -> list[dict[str, str]]:
 
 def _print_confusion_matrix(matrix: Counter[tuple[str, str]]) -> None:
     intents = [intent.value for intent in Intent]
+    width = max(len(intent) for intent in intents)
+    header = f"{'esperado':<{width}} | " + " | ".join(
+        f"{intent:>{width}}" for intent in intents
+    )
     print("Matriz (esperado x previsto):")
-    print("esperado\\previsto\t" + "\t".join(intents))
+    print(header)
+    print("-" * len(header))
     for expected in intents:
-        counts = [str(matrix[(expected, predicted)]) for predicted in intents]
-        print(f"{expected}\t" + "\t".join(counts))
+        counts = " | ".join(
+            f"{matrix[(expected, predicted)]:>{width}}" for predicted in intents
+        )
+        print(f"{expected:<{width}} | {counts}")
 
 
 async def main() -> None:
     examples = _load_examples(EVAL_PATH)
-    client = DeepSeekClient()
+    client = OpenAICompatibleClient()
 
+    print(f"Provider: {client.provider}")
+    print(f"Base URL: {client.base_url}")
+    print(f"Model: {client.model}")
+    print()
+
+    tracked_client = _ErrorTrackingLLM(client)
     total = len(examples)
     correct = 0
     matrix: Counter[tuple[str, str]] = Counter()
     wrong: list[tuple[str, str, str, float, bool]] = []
+    startup_errors: list[LLMError] = []
 
-    for example in examples:
+    for index, example in enumerate(examples):
         message = example["message"]
         expected = example["expected"]
-        result = await classify_intent(message, client)
+        tracked_client.last_error = None
+        result = await classify_intent(message, tracked_client)
+
+        if index < 3 and tracked_client.last_error is not None:
+            startup_errors.append(tracked_client.last_error)
+            if len(startup_errors) == 3:
+                print("Abortando: as 3 primeiras chamadas falharam com LLMError.")
+                print("Motivos reais:")
+                for error in startup_errors:
+                    print(f"  - {error}")
+                raise SystemExit(1)
+
         predicted = result.intent.value
         matrix[(expected, predicted)] += 1
 
