@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     intent_confidence_threshold: float = 0.7
     database_url: str = "sqlite:///./data/app.db"
     chroma_path: str = "./data/chroma"
+    embedding_model: str = (
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    )
 
 
 @lru_cache
