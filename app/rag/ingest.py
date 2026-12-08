@@ -19,6 +19,7 @@ _FRONTMATTER_RE = re.compile(
     re.DOTALL,
 )
 _SECTION_RE = re.compile(r"(?m)^##\s+(.+?)\s*$")
+_ESCALATION_MARKER = "<!-- escalar -->"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class _IngestedChunk:
     titulo: str
     arquivo: str
     secao: str
+    escalar: bool
     chunk_index: int
 
 
@@ -52,20 +54,23 @@ def _parse_frontmatter(text: str, source: Path) -> tuple[dict[str, str], str]:
     return metadata, text[match.end() :]
 
 
-def _extract_sections(body: str) -> list[tuple[str, str]]:
+def _extract_sections(body: str) -> list[tuple[str, str, bool]]:
     matches = list(_SECTION_RE.finditer(body))
     if not matches:
         content = body.strip()
-        return [("Geral", content)] if content else []
+        return [("Geral", content, False)] if content else []
 
-    sections: list[tuple[str, str]] = []
+    sections: list[tuple[str, str, bool]] = []
     for index, match in enumerate(matches):
         title = match.group(1).strip()
         start = match.end()
         end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
         content = body[start:end].strip()
+        escalar = content.startswith(_ESCALATION_MARKER)
+        if escalar:
+            content = content[len(_ESCALATION_MARKER) :].lstrip()
         if content:
-            sections.append((title, content))
+            sections.append((title, content, escalar))
     return sections
 
 
@@ -119,7 +124,7 @@ def _iter_chunks(kb_dir: Path) -> list[_IngestedChunk]:
             path,
         )
         chunk_index = 0
-        for section_title, section_content in _extract_sections(body):
+        for section_title, section_content, escalar in _extract_sections(body):
             for text in _chunk_section(section_title, section_content):
                 chunks.append(
                     _IngestedChunk(
@@ -128,6 +133,7 @@ def _iter_chunks(kb_dir: Path) -> list[_IngestedChunk]:
                         titulo=metadata["titulo"],
                         arquivo=path.name,
                         secao=section_title,
+                        escalar=escalar,
                         chunk_index=chunk_index,
                     )
                 )
@@ -163,6 +169,7 @@ def ingest(kb_dir: str | Path, embedder: Embedder) -> int:
                 "titulo": chunk.titulo,
                 "arquivo": chunk.arquivo,
                 "secao": chunk.secao,
+                "escalar": chunk.escalar,
             }
             for chunk in chunks
         ],

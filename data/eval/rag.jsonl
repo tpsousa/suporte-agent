@@ -37,4 +37,18 @@
 {"query": "meu modem queimou, quem paga o prejuizo", "tipo": "escalar", "secao_esperada": "Equipamento danificado ou queimado"}
 {"query": "voces fazem instalacao em apartamento novo", "tipo": "escalar", "secao_esperada": "Assuntos fora do escopo"}
 {"query": "quero mudar meu endereco de instalacao", "tipo": "escalar", "secao_esperada": "Encaminhamento"}
-{"query": "quero reembolso do que paguei", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "quero reembolso de uma cobranca indevida", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "me manda a segunda via da fatura", "tipo": "dentro", "secao_esperada": "Segunda via"}
+{"query": "qual a data de vencimento da fatura", "tipo": "dentro", "secao_esperada": "Vencimento"}
+{"query": "paguei o boleto e ainda nao caiu no sistema", "tipo": "dentro", "secao_esperada": "Pagamento não compensado"}
+{"query": "o boleto nao abre no celular", "tipo": "dentro", "secao_esperada": "Como pagar e boleto que não abre"}
+{"query": "preciso de suporte tecnico", "tipo": "dentro", "secao_esperada": "Suporte técnico"}
+{"query": "quero abrir um chamado tecnico", "tipo": "dentro", "secao_esperada": "Suporte técnico"}
+{"query": "minha internet ta ruim", "tipo": "dentro", "secao_esperada": "Suporte técnico"}
+{"query": "estou com problema de conexao, quero suporte tecnico", "tipo": "dentro", "secao_esperada": "Suporte técnico"}
+{"query": "quero reembolso de uma cobranca que nao reconheco", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "quero estorno de um valor errado", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "veio uma cobranca que nao reconheco", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "fui cobrado a mais, quero contestar", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}
+{"query": "vou reclamar no procon sobre a internet ruim", "tipo": "escalar", "secao_esperada": "Escalonamento imediato"}
+{"query": "quero falar com um atendente humano sobre a conexao", "tipo": "escalar", "secao_esperada": "Escalonamento imediato"}

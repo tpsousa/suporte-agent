@@ -73,7 +73,7 @@ def rag_environment(
         kb_dir / "faq_geral.md",
         "faq_geral",
         "Perguntas frequentes",
-        "## Atendimento\nO horário de atendimento é comercial.",
+        "## Atendimento\n<!-- escalar -->\nO horário de atendimento é comercial.",
     )
 
     settings = SimpleNamespace(chroma_path=str(tmp_path / "chroma"))
@@ -83,6 +83,22 @@ def rag_environment(
     embedder = FakeEmbedder()
     ingest_module.ingest(kb_dir, embedder)
     return embedder
+
+
+def test_retrieve_exposes_escalar_flag(
+    rag_environment: FakeEmbedder,
+) -> None:
+    chunks = retrieve(
+        "horário",
+        None,
+        rag_environment,
+        k=5,
+        min_score=0.0,
+    )
+
+    by_section = {chunk.secao: chunk for chunk in chunks}
+    assert by_section["Atendimento"].escalar is True
+    assert by_section["Queda"].escalar is False
 
 
 def test_retrieve_filters_by_intent_and_includes_faq(

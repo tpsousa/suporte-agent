@@ -16,10 +16,12 @@ O cliente pode falar com o suporte pelo WhatsApp, pelo site e pelos canais de au
 Para segunda via de fatura, confirme a competência desejada. Para alteração de dados cadastrais, encaminhe para o atendimento humano e não solicite senhas. O cliente deve manter seus dados de contato atualizados para facilitar o retorno.
 
 ## Suporte técnico
-Antes de abrir um chamado, oriente o cliente a conferir cabos, energia e reiniciar o roteador. Se o problema continuar, registre o que foi testado. Para lentidão, peça um teste de velocidade; para falta de conexão, anote o estado das luzes do equipamento.
+Para suporte técnico, atendimento técnico ou abertura de chamado técnico, oriente o cliente a conferir cabos, energia e reiniciar o roteador. Se o cliente relatar internet ruim ou problema na conexão, registre o que foi testado e o resultado. Para lentidão, peça um teste de velocidade; para falta de conexão, anote o estado das luzes do equipamento. Se o problema continuar, encaminhe o chamado técnico para análise.
 
 ## Cobrança e cancelamento
+<!-- escalar -->
 Dúvidas simples sobre vencimento podem ser respondidas com as informações da fatura. Contestações de cobrança, pedidos de cancelamento e reclamações devem ser encaminhados para um atendente humano. Não negocie valores nem prometa descontos, prazos ou reembolsos.
 
 ## Assuntos fora do escopo
-Se a mensagem não estiver relacionada a internet, fatura, planos, suporte técnico ou reclamações, responda de forma breve e ofereça o caminho para atendimento humano. Não invente procedimentos, políticas internas ou informações que não estejam na base de conhecimento.
+<!-- escalar -->
+Use esta seção apenas para assuntos claramente alheios ao provedor, como receitas, culinária, esportes, futebol, política, notícias, saúde, medicina, emagrecimento, dietas, previsão do tempo, clima, viagens, entretenimento, curiosidades, jardinagem, plantas, compras, eletrônicos e celulares. Se a mensagem tratar desses temas, responda de forma breve e ofereça o caminho para atendimento humano. Não invente procedimentos, políticas internas ou informações que não estejam na base de conhecimento.

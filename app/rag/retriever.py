@@ -24,6 +24,7 @@ class Chunk:
     titulo: str
     secao: str
     score: float
+    escalar: bool
 
 
 def _query_collection(
@@ -56,6 +57,7 @@ def _query_collection(
                 # A coleção usa distância cosine: distance = 1 - similarity.
                 # Logo, a similaridade é score = 1 - distance.
                 score=1.0 - float(distance),
+                escalar=bool(metadata.get("escalar", False)),
             )
         )
     return chunks

@@ -94,6 +94,43 @@ def test_chunking_by_section_and_metadata(
     assert any("## Reinício" in text for text in data["documents"])
 
 
+def test_escalation_marker_sets_metadata_and_is_removed_from_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kb_dir = tmp_path / "kb"
+    kb_dir.mkdir()
+    _write_document(
+        kb_dir / "faq_geral.md",
+        "# FAQ\n\n"
+        "## Atendimento\n"
+        "O horário de atendimento é comercial.\n\n"
+        "## Cancelamento\n"
+        "<!-- escalar -->\n"
+        "Encaminhe o pedido para um atendente humano.",
+    )
+    settings = _configure_settings(monkeypatch, tmp_path)
+
+    total = ingest_module.ingest(kb_dir, FakeEmbedder())
+
+    assert total == 2
+    client = chromadb.PersistentClient(path=settings.chroma_path)
+    collection = client.get_collection(COLLECTION_NAME)
+    data = collection.get(include=["documents", "metadatas"])
+
+    assert data["metadatas"] is not None
+    by_section = {metadata["secao"]: metadata for metadata in data["metadatas"]}
+    assert by_section["Atendimento"]["escalar"] is False
+    assert by_section["Cancelamento"]["escalar"] is True
+
+    assert data["documents"] is not None
+    assert all("<!-- escalar -->" not in text for text in data["documents"])
+    assert any(
+        text.startswith("## Cancelamento") and "Encaminhe" in text
+        for text in data["documents"]
+    )
+
+
 def test_long_section_is_split_by_paragraph(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
