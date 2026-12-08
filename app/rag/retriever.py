@@ -12,7 +12,6 @@ from app.privacy import mask_pii
 from app.rag.embeddings import Embedder
 from app.rag.ingest import COLLECTION_NAME
 
-DEFAULT_MIN_SCORE = 0.35
 FAQ_INTENT = "faq_geral"
 
 
@@ -81,9 +80,12 @@ def retrieve(
     intent: Intent | None,
     embedder: Embedder,
     k: int = 3,
-    min_score: float = DEFAULT_MIN_SCORE,
+    min_score: float | None = None,
 ) -> list[Chunk]:
-    """Recupera chunks relevantes; lista vazia indica falta de contexto confiável."""
+    """Recupera chunks relevantes; lista vazia indica falta de contexto confiável.
+
+    Quando ``min_score`` não é informado, usa ``settings.rag_min_score``.
+    """
     if k <= 0:
         return []
 
@@ -91,6 +93,8 @@ def retrieve(
     query_embedding = embedder.embed_query(masked_query)
 
     settings = get_settings()
+    if min_score is None:
+        min_score = settings.rag_min_score
     client = chromadb.PersistentClient(path=settings.chroma_path)
     collection = client.get_collection(COLLECTION_NAME)
 

@@ -1,0 +1,40 @@
+{"query": "a luz do modem ta vermelha e apareceu los, o que eu faço", "tipo": "dentro", "secao_esperada": "Verifique os indicadores do modem"}
+{"query": "ja conferi os cabo e a tomada ta tudo ligado mas nada de net", "tipo": "dentro", "secao_esperada": "Confira cabos e energia"}
+{"query": "desliguei o roteador da tomada e liguei de novo, quanto tempo espero", "tipo": "dentro", "secao_esperada": "Reinicie o roteador corretamente"}
+{"query": "coloquei o cabo no notebook e tb nao navega", "tipo": "dentro", "secao_esperada": "Faça um teste com cabo"}
+{"query": "o problema continua depois de tudo, como abro o chamado tecnico", "tipo": "dentro", "secao_esperada": "Quando abrir um chamado técnico"}
+{"query": "no wifi ta lento mas no cabo ta normal, o que sera", "tipo": "dentro", "secao_esperada": "Wi-Fi ou cabo"}
+{"query": "devo usar a rede 5g ou 2.4 no meu aparelho", "tipo": "dentro", "secao_esperada": "Redes de 2,4 GHz e 5 GHz"}
+{"query": "onde é o melhor lugar pra deixar o roteador em casa", "tipo": "dentro", "secao_esperada": "Posição do roteador"}
+{"query": "fiz o teste de velocidade e deu bem menos que o contratado", "tipo": "dentro", "secao_esperada": "Teste de velocidade"}
+{"query": "minha conexao fica caindo e voltando toda hora", "tipo": "dentro", "secao_esperada": "Conexão que cai ou oscila"}
+{"query": "preciso da 2 via da conta desse mes", "tipo": "dentro", "secao_esperada": "Segunda via"}
+{"query": "paguei o boleto mas ainda nao baixou no sistema", "tipo": "dentro", "secao_esperada": "Pagamento não compensado"}
+{"query": "veio uma cobrança que eu nao reconheço na fatura", "tipo": "dentro", "secao_esperada": "Contestação de cobrança"}
+{"query": "o boleto nao abre aqui no celular, como faço pra pagar", "tipo": "dentro", "secao_esperada": "Como pagar e boleto que não abre"}
+{"query": "quando vence a fatura desse mes", "tipo": "dentro", "secao_esperada": "Vencimento"}
+{"query": "como funciona pra mudar de plano, upgrade e downgrade", "tipo": "dentro", "secao_esperada": "Como funciona"}
+{"query": "quero aumentar minha velocidade pro plano maior", "tipo": "dentro", "secao_esperada": "Upgrade"}
+{"query": "queria diminuir meu plano pra um mais simples", "tipo": "dentro", "secao_esperada": "Downgrade"}
+{"query": "quero incluir tv e telefone junto no meu pacote", "tipo": "dentro", "secao_esperada": "Serviços adicionais"}
+{"query": "to muito chateado com o atendimento, ninguem resolve", "tipo": "dentro", "secao_esperada": "Acolhimento"}
+{"query": "quero falar com um humano agora, isso é um absurdo", "tipo": "dentro", "secao_esperada": "Escalonamento imediato"}
+{"query": "qual o horario de atendimento de voces", "tipo": "dentro", "secao_esperada": "Horário de atendimento"}
+{"query": "quais canais eu posso usar pra falar com voces", "tipo": "dentro", "secao_esperada": "Canais de atendimento"}
+{"query": "minha net ta ruim, como faco o suporte tecnico", "tipo": "dentro", "secao_esperada": "Suporte técnico"}
+{"query": "voces consertam celular quebrado", "tipo": "dentro", "secao_esperada": "Assuntos fora do escopo"}
+{"query": "qual a receita de bolo de cenoura", "tipo": "fora", "secao_esperada": null}
+{"query": "quem ganhou o jogo do flamengo ontem", "tipo": "fora", "secao_esperada": null}
+{"query": "em quem eu voto pra presidente", "tipo": "fora", "secao_esperada": null}
+{"query": "como faço pra emagrecer rapido", "tipo": "fora", "secao_esperada": null}
+{"query": "me conta uma piada", "tipo": "fora", "secao_esperada": null}
+{"query": "qual a previsao do tempo pra amanha", "tipo": "fora", "secao_esperada": null}
+{"query": "quero comprar um celular novo, qual voce recomenda", "tipo": "fora", "secao_esperada": null}
+{"query": "como plantar tomate em casa", "tipo": "fora", "secao_esperada": null}
+{"query": "quanto custa o plano de 500 mega", "tipo": "escalar", "secao_esperada": "Valores, preços e promoções"}
+{"query": "tem alguma promocao ou desconto pra mim", "tipo": "escalar", "secao_esperada": "Valores, preços e promoções"}
+{"query": "quero cancelar meu contrato", "tipo": "escalar", "secao_esperada": "Cobrança e cancelamento"}
+{"query": "meu modem queimou, quem paga o prejuizo", "tipo": "escalar", "secao_esperada": "Equipamento danificado ou queimado"}
+{"query": "voces fazem instalacao em apartamento novo", "tipo": "escalar", "secao_esperada": "Assuntos fora do escopo"}
+{"query": "quero mudar meu endereco de instalacao", "tipo": "escalar", "secao_esperada": "Encaminhamento"}
+{"query": "quero reembolso do que paguei", "tipo": "escalar", "secao_esperada": "Contestação de cobrança"}

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     embedding_model: str = (
         "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     )
+    rag_min_score: float = 0.30
 
 
 @lru_cache

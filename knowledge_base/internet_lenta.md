@@ -21,5 +21,8 @@ Reinicie o roteador uma vez e aguarde a inicialização completa. Verifique quan
 ## Teste de velocidade
 Faça o teste de velocidade preferencialmente por cabo, com o computador próximo ao roteador e sem outros downloads ativos. Repita o teste mais de uma vez e registre os resultados. Compare com a velocidade contratada, lembrando que redes Wi-Fi e a quantidade de aparelhos podem reduzir o resultado.
 
+## Conexão que cai ou oscila
+Se a internet cai e volta com frequência, confira os cabos, a energia e reinicie o roteador uma única vez. Anote os horários das quedas e o que estava sendo usado no momento. Se a oscilação continuar depois desses testes, encaminhe o caso para o atendimento humano com as informações coletadas. Não prometa prazo, visita técnica ou solução imediata.
+
 ## Quando escalar
 Encaminhe para um atendente humano se a lentidão persistir por cabo, se os testes ficarem muito abaixo do esperado ou se o cliente relatar quedas frequentes. Informe os testes realizados e os horários de ocorrência. Não prometa ajuste de velocidade, troca de equipamento ou prazo de solução.
