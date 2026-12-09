@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from app.agent.intent import (
     Intent,
@@ -20,6 +21,7 @@ from app.llm.base import LLMClient
 from app.memory.session import Session, SessionState, SessionStore, Turn
 from app.rag.embeddings import Embedder
 from app.rag.retriever import FAQ_INTENT, Chunk, retrieve
+from app.tickets.service import TicketService
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +32,7 @@ ALREADY_ESCALATED_REPLY = (
     "Seu atendimento já foi encaminhado para um atendente. "
     "Por favor, aguarde o contato."
 )
+TICKET_ACK_REPLY = "Anotei aqui e já repassei ao atendente."
 OUT_OF_SCOPE_REPLY = (
     "Sou o assistente virtual e cuido de assuntos de internet, fatura e planos. "
     "Se quiser, posso te encaminhar para um atendente."
@@ -61,11 +64,18 @@ class Orchestrator:
         embedder: Embedder,
         store: SessionStore,
         settings: Settings,
+        tickets: TicketService | None = None,
     ) -> None:
         self._llm = llm
         self._embedder = embedder
         self._store = store
         self._settings = settings
+        self._tickets = tickets
+        if self._tickets is None and hasattr(settings, "database_url"):
+            try:
+                self._tickets = TicketService(settings)
+            except Exception:
+                logger.exception("ticket_service_init_failed")
 
     async def handle_message(self, session_id: str, message: str) -> AgentResult:
         """Processa uma mensagem sem nunca levantar exceção ao chamador."""
@@ -85,14 +95,12 @@ class Orchestrator:
             session = Session(session_id=session_id)
 
         if session.state == SessionState.ESCALATED:
-            return AgentResult(
-                reply=ALREADY_ESCALATED_REPLY,
-                action=ResponseAction.ESCALATE,
-                escalated=True,
-                escalation_reason="ja_escalado",
-                summary=None,
-                intent=session.intent,
+            escalated_result = self._handle_escalated_session(
+                session,
+                message,
             )
+            if escalated_result is not None:
+                return escalated_result
 
         reason = keyword_escalation_reason(message)
         if reason is not None:
@@ -124,6 +132,86 @@ class Orchestrator:
             )
 
         return await self._respond_with_llm(session, message, chunks)
+
+    def _handle_escalated_session(
+        self,
+        session: Session,
+        message: str,
+    ) -> AgentResult | None:
+        """Trata mensagens de uma sessão já escalada.
+
+        Retorna None quando o ticket foi fechado e a conversa deve recomeçar.
+        """
+        ticket = None
+        latest = None
+        if self._tickets is not None:
+            try:
+                ticket = self._tickets.get_open_ticket(session.session_id)
+                latest_getter = getattr(
+                    self._tickets,
+                    "get_latest_ticket",
+                    None,
+                )
+                if ticket is None and latest_getter is not None:
+                    latest = latest_getter(session.session_id)
+            except Exception:
+                logger.exception(
+                    "ticket_lookup_failed session=%s",
+                    session.session_id,
+                )
+                ticket = None
+                latest = None
+
+        if latest is not None and latest.status == "fechado":
+            logger.info(
+                "session=%s state=new reason=ticket_fechado",
+                session.session_id,
+            )
+            session.state = SessionState.NEW
+            session.intent = None
+            session.history = []
+            session.turns = 0
+            session.created_at = datetime.now(UTC)
+            self._store.save(session)
+            return None
+
+        if ticket is None:
+            return AgentResult(
+                reply=ALREADY_ESCALATED_REPLY,
+                action=ResponseAction.ESCALATE,
+                escalated=True,
+                escalation_reason="ja_escalado",
+                summary=None,
+                intent=session.intent,
+            )
+
+        self._record_client_turn(session, message)
+        reply = TICKET_ACK_REPLY
+        self._record_agent_turn(session, reply)
+        self._store.save(session)
+
+        try:
+            self._tickets.append_message(ticket.id, "cliente", message)
+        except Exception:
+            logger.exception(
+                "ticket_append_failed ticket_id=%d",
+                ticket.id,
+            )
+
+        self._log_decision(
+            session,
+            ResponseAction.ESCALATE,
+            "ja_escalado",
+            None,
+        )
+        return AgentResult(
+            reply=reply,
+            action=ResponseAction.ESCALATE,
+            escalated=True,
+            escalation_reason="ja_escalado",
+            summary=None,
+            intent=session.intent,
+        )
 
     async def _handle_out_of_scope(
         self,
@@ -270,7 +358,12 @@ class Orchestrator:
     ) -> AgentResult:
         session.state = SessionState.ESCALATED
         self._record_agent_turn(session, reply)
+        effective_summary = summary or self._deterministic_summary(
+            session,
+            reason,
+        )
         self._store.save(session)
+        self._create_ticket(session, reason, effective_summary)
         self._log_decision(
             session,
             ResponseAction.ESCALATE,
@@ -282,12 +375,59 @@ class Orchestrator:
             action=ResponseAction.ESCALATE,
             escalated=True,
             escalation_reason=reason,
-            summary=summary,
+            summary=effective_summary,
             intent=session.intent,
         )
 
+    @staticmethod
+    def _deterministic_summary(session: Session, reason: str) -> str:
+        """Monta um resumo quando o LLM não forneceu um."""
+        intent = _intent_value(session.intent)
+        client_messages = [
+            turn.texto
+            for turn in session.history
+            if turn.role == "cliente"
+        ][-2:]
+        detail = " | ".join(client_messages) or "sem mensagens do cliente"
+        summary = (
+            f"Atendimento escalado por {reason} (intent {intent}). "
+            f"Últimas mensagens do cliente: {detail}"
+        )
+        return summary[:500]
+
+    def _create_ticket(
+        self,
+        session: Session,
+        reason: str,
+        summary: str,
+    ) -> None:
+        if self._tickets is None:
+            return
+        categoria = (
+            session.intent.value if session.intent is not None else "outros"
+        )
+        try:
+            self._tickets.create_ticket(
+                session_id=session.session_id,
+                customer_ref=session.session_id,
+                categoria=categoria,
+                motivo=reason,
+                resumo=summary,
+                historico=list(session.history),
+            )
+        except Exception:
+            logger.exception(
+                "ticket_creation_failed reason=%s",
+                reason,
+            )
+
     def _safe_escalation(self, session_id: str) -> AgentResult:
         intent: Intent | None = None
+        summary = (
+            "Falha técnica no atendimento; encaminhar para atendimento "
+            "humano."
+        )
+        session: Session | None = None
         try:
             session = self._store.get(session_id)
             if session is None:
@@ -298,15 +438,15 @@ class Orchestrator:
         except Exception:
             logger.exception("agent_failed reason=internal_escalation")
 
+        if session is not None:
+            self._create_ticket(session, "erro_interno", summary)
+
         return AgentResult(
             reply=ESCALATION_REPLY,
             action=ResponseAction.ESCALATE,
             escalated=True,
             escalation_reason="erro_interno",
-            summary=(
-                "Falha técnica no atendimento; encaminhar para atendimento "
-                "humano."
-            ),
+            summary=summary,
             intent=intent,
         )
 
