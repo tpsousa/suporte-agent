@@ -26,6 +26,8 @@ class Settings(BaseSettings):
         "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     )
     rag_min_score: float = 0.30
+    rag_min_score_outros: float = 0.50
+    max_turns: int = 6
 
 
 @lru_cache
