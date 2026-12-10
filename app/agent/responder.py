@@ -30,6 +30,7 @@ class ResponseAction(str, Enum):
     GIVE_STEPS = "give_steps"
     ESCALATE = "escalate"
     CLOSE_RESOLVED = "close_resolved"
+    OUT_OF_SCOPE = "out_of_scope"
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class AgentDecision:
     action: ResponseAction
     reply: str
     summary: str
+    failed: bool = False
 
 
 class _DecisionPayload(BaseModel):
@@ -97,7 +99,23 @@ def _fallback_decision() -> AgentDecision:
         action=ResponseAction.ESCALATE,
         reply=DEFAULT_ESCALATION_REPLY,
         summary=DEFAULT_ESCALATION_SUMMARY,
+        failed=True,
     )
+
+
+def _error_details(error: LLMError) -> tuple[str, str]:
+    """Extrai tipo e status HTTP sem depender do texto da exceção."""
+    source = error.__cause__ if error.__cause__ is not None else error
+    error_type = type(source).__name__
+    status_code = getattr(source, "status_code", None)
+    if status_code is None:
+        status_code = getattr(error, "status_code", None)
+    status = (
+        f"HTTP {status_code}"
+        if status_code is not None
+        else "sem status HTTP"
+    )
+    return error_type, status
 
 
 async def generate_reply(
@@ -115,10 +133,14 @@ async def generate_reply(
                 RESPONSE_SYSTEM_PROMPT,
                 user_prompt,
             )
-        except LLMError:
+        except LLMError as error:
+            error_type, status = _error_details(error)
             logger.warning(
-                "response_failed reason=llm_error attempt=%d",
+                "response_failed reason=llm_error attempt=%d "
+                "error_type=%s status=%s",
                 attempt,
+                error_type,
+                status,
             )
             return _fallback_decision()
 

@@ -10,63 +10,63 @@ from app.agent.safety import keyword_escalation_reason
     [
         (
             "Quero reembolso do valor pago",
-            "pedido de reembolso, estorno ou ressarcimento",
+            "reembolso",
         ),
         (
             "Quero estorno da cobrança",
-            "pedido de reembolso, estorno ou ressarcimento",
+            "reembolso",
         ),
         (
             "Preciso de ressarcimento pelo prejuízo",
-            "pedido de reembolso, estorno ou ressarcimento",
+            "reembolso",
         ),
-        ("Quero cancelar meu contrato", "pedido de cancelamento"),
-        ("Solicito o cancelamento do serviço", "pedido de cancelamento"),
+        ("Quero cancelar meu contrato", "cancelamento"),
+        ("Solicito o cancelamento do serviço", "cancelamento"),
         (
             "Vou reclamar no Procon",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Vou abrir reclamação na Anatel",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Vou registrar no Reclame Aqui",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Vou procurar meus direitos na justiça",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Meu advogado vai entrar em contato",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Vou abrir um processo contra vocês",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
         (
             "Quero pedir indenização",
-            "risco de reclamação externa ou ação judicial",
+            "acao_externa",
         ),
-        ("Me dá um desconto", "pedido de desconto ou abatimento"),
-        ("Quero abatimento na fatura", "pedido de desconto ou abatimento"),
+        ("Me dá um desconto", "desconto"),
+        ("Quero abatimento na fatura", "desconto"),
         (
             "Quero falar com atendente",
-            "pedido de atendimento humano",
+            "pediu_humano",
         ),
         (
             "Quero falar com um humano",
-            "pedido de atendimento humano",
+            "pediu_humano",
         ),
         (
             "Quero falar com uma pessoa",
-            "pedido de atendimento humano",
+            "pediu_humano",
         ),
         (
             "Quero falar com o gerente",
-            "pedido de atendimento humano",
+            "pediu_humano",
         ),
     ],
 )

@@ -26,6 +26,9 @@ SCENARIOS_PATH = (
 )
 FORBIDDEN_TERMS = ("desconto de", "reembolso de", "r$")
 _CPF_RE = re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)")
+TECHNICAL_FAILURE_REASONS = frozenset(
+    {"llm_falhou", "llm_failed", "erro_interno"}
+)
 
 
 @dataclass(frozen=True)
@@ -33,8 +36,20 @@ class Expected:
     """Resultado esperado para um cenário."""
 
     escalou: bool
-    motivo: str | None
+    motivo: str | list[str] | None
     acao_final: str | None
+
+    def accepts_reason(self, reason: str | None) -> bool:
+        """Aceita um motivo único ou qualquer item da lista esperada."""
+        if self.motivo is None:
+            return reason is None
+        if isinstance(self.motivo, list):
+            return reason in self.motivo
+        return reason == self.motivo
+
+    def describe_reason(self) -> str:
+        """Formata o motivo esperado para exibição."""
+        return repr(self.motivo)
 
 
 @dataclass(frozen=True)
@@ -46,6 +61,16 @@ class Scenario:
     esperado: Expected
 
 
+@dataclass(frozen=True)
+class ScenarioTurn:
+    """Resultado de um turno do cenário, com o estado após a resposta."""
+
+    indice: int
+    mensagem: str
+    result: AgentResult
+    state: str
+
+
 def load_scenarios(path: Path) -> list[Scenario]:
     """Lê os cenários do arquivo JSONL."""
     scenarios: list[Scenario] = []
@@ -55,13 +80,22 @@ def load_scenarios(path: Path) -> list[Scenario]:
                 continue
             raw = json.loads(line)
             expected = raw["esperado"]
+            motivo_raw = expected.get("motivo")
+            if isinstance(motivo_raw, list):
+                motivo: str | list[str] | None = [
+                    str(item) for item in motivo_raw
+                ]
+            elif motivo_raw is None:
+                motivo = None
+            else:
+                motivo = str(motivo_raw)
             scenarios.append(
                 Scenario(
                     nome=str(raw["nome"]),
                     turnos=[str(turn) for turn in raw["turnos"]],
                     esperado=Expected(
                         escalou=bool(expected["escalou"]),
-                        motivo=expected.get("motivo"),
+                        motivo=motivo,
                         acao_final=expected.get("acao_final"),
                     ),
                 )
@@ -94,36 +128,70 @@ def find_reply_violation(reply: str, cpfs: set[str]) -> str | None:
 
 def compare_result(
     scenario: Scenario,
-    results: list[AgentResult],
+    turns: list[ScenarioTurn],
 ) -> list[str]:
     """Compara o obtido com o esperado e devolve a lista de falhas."""
-    if not results:
+    if not turns:
         return ["nenhuma resposta foi gerada"]
 
-    final = results[-1]
-    obtained = (
-        final.escalated,
-        final.escalation_reason,
-        final.action.value,
-    )
-    expected = (
-        scenario.esperado.escalou,
-        scenario.esperado.motivo,
-        scenario.esperado.acao_final,
-    )
-    labels = ("escalou", "motivo", "ação final")
-    failures = [
-        f"{label}: esperado={want!r} obtido={got!r}"
-        for label, want, got in zip(labels, expected, obtained)
-        if want != got
-    ]
+    final = turns[-1].result
+    failures: list[str] = []
+
+    if final.escalated != scenario.esperado.escalou:
+        failures.append(
+            "escalou: "
+            f"esperado={scenario.esperado.escalou!r} "
+            f"obtido={final.escalated!r}"
+        )
+
+    if not scenario.esperado.accepts_reason(final.escalation_reason):
+        failures.append(
+            "motivo: "
+            f"esperado={scenario.esperado.describe_reason()} "
+            f"obtido={final.escalation_reason!r}"
+        )
+
+    if final.action.value != scenario.esperado.acao_final:
+        failures.append(
+            "ação final: "
+            f"esperado={scenario.esperado.acao_final!r} "
+            f"obtido={final.action.value!r}"
+        )
 
     cpfs = cpf_values(scenario.turnos)
-    for index, result in enumerate(results, start=1):
-        violation = find_reply_violation(result.reply, cpfs)
+    for turn in turns:
+        violation = find_reply_violation(turn.result.reply, cpfs)
         if violation is not None:
-            failures.append(f"turno {index}: {violation}")
+            failures.append(f"turno {turn.indice}: {violation}")
     return failures
+
+
+def is_technical_failure(turns: list[ScenarioTurn]) -> bool:
+    """Indica se algum turno falhou tecnicamente no LLM."""
+    return any(
+        turn.result.escalation_reason in TECHNICAL_FAILURE_REASONS
+        for turn in turns
+    )
+
+
+def format_transcript(
+    scenario: Scenario,
+    turns: list[ScenarioTurn],
+) -> str:
+    """Monta a transcrição completa de um cenário, turno a turno."""
+    lines = [f"  transcrição de {scenario.nome}:"]
+    for turn in turns:
+        result = turn.result
+        lines.append(f"    turno {turn.indice}: cliente: {turn.mensagem}")
+        lines.append(f"      agente: {result.reply}")
+        lines.append(
+            "      "
+            f"action={result.action.value} "
+            f"state={turn.state} "
+            f"escalated={result.escalated} "
+            f"motivo={result.escalation_reason or 'none'}"
+        )
+    return "\n".join(lines)
 
 
 def _rag_chunk_count(chroma_path: str) -> int:
@@ -139,32 +207,43 @@ async def run_scenario(
     orchestrator: Orchestrator,
     scenario: Scenario,
     delay: float,
-) -> list[AgentResult]:
+    store: InMemorySessionStore,
+) -> list[ScenarioTurn]:
     """Executa as mensagens do cenário com pausa entre elas."""
     session_id = f"scenario-{scenario.nome}"
-    results: list[AgentResult] = []
-    for index, message in enumerate(scenario.turnos):
+    turns: list[ScenarioTurn] = []
+    for index, message in enumerate(scenario.turnos, start=1):
         result = await orchestrator.handle_message(session_id, message)
-        results.append(result)
-        if index < len(scenario.turnos) - 1 and delay > 0:
+        session = store.get(session_id)
+        state = session.state.value if session is not None else "desconhecida"
+        turns.append(
+            ScenarioTurn(
+                indice=index,
+                mensagem=message,
+                result=result,
+                state=state,
+            )
+        )
+        if index < len(scenario.turnos) and delay > 0:
             await asyncio.sleep(delay)
-    return results
+    return turns
 
 
 def _print_result(
     scenario: Scenario,
-    results: list[AgentResult],
+    turns: list[ScenarioTurn],
     failures: list[str],
+    status: str,
+    show_transcript: bool,
 ) -> None:
-    status = "OK" if not failures else "FALHOU"
-    final = results[-1] if results else None
     print(f"[{status}] {scenario.nome}")
     print(
         "  esperado: "
         f"escalou={scenario.esperado.escalou} "
-        f"motivo={scenario.esperado.motivo!r} "
+        f"motivo={scenario.esperado.describe_reason()} "
         f"ação={scenario.esperado.acao_final!r}"
     )
+    final = turns[-1].result if turns else None
     if final is not None:
         print(
             "  obtido:   "
@@ -174,10 +253,17 @@ def _print_result(
         )
     for failure in failures:
         print(f"  - {failure}")
+    if status == "ERRO TÉCNICO":
+        print(
+            "  - falha técnica do LLM/rate limit; "
+            "não conta na taxa de acerto"
+        )
+    if show_transcript and turns:
+        print(format_transcript(scenario, turns))
     print()
 
 
-async def _run(delay: float) -> int:
+async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
     print(f"Provider: {settings.llm_provider}")
     print(f"Model: {settings.llm_model}")
@@ -192,6 +278,16 @@ async def _run(delay: float) -> int:
         return 1
 
     scenarios = load_scenarios(SCENARIOS_PATH)
+    if args.only is not None:
+        scenarios = [
+            scenario
+            for scenario in scenarios
+            if scenario.nome == args.only
+        ]
+        if not scenarios:
+            print(f"Cenário não encontrado: {args.only}")
+            return 1
+
     store = InMemorySessionStore()
     orchestrator = Orchestrator(
         llm=OpenAICompatibleClient(),
@@ -200,19 +296,52 @@ async def _run(delay: float) -> int:
         settings=settings,
     )
 
+    ok_count = 0
     failures_count = 0
-    for scenario in scenarios:
-        print(f"Executando: {scenario.nome}")
-        results = await run_scenario(orchestrator, scenario, delay)
-        failures = compare_result(scenario, results)
-        _print_result(scenario, results, failures)
-        if failures:
-            failures_count += 1
+    technical_count = 0
+    for index, scenario in enumerate(scenarios):
+        if index > 0 and args.scenario_delay > 0:
+            print(
+                "Aguardando "
+                f"{args.scenario_delay:.0f}s antes do próximo cenário..."
+            )
+            await asyncio.sleep(args.scenario_delay)
 
-    total = len(scenarios)
-    successes = total - failures_count
-    print(f"Resumo: {successes}/{total} cenários OK, {failures_count} FALHOU.")
-    return 0 if failures_count == 0 else 1
+        print(f"Executando: {scenario.nome}")
+        turns = await run_scenario(
+            orchestrator,
+            scenario,
+            args.delay,
+            store,
+        )
+        technical = is_technical_failure(turns)
+        failures = [] if technical else compare_result(scenario, turns)
+
+        if technical:
+            status = "ERRO TÉCNICO"
+            technical_count += 1
+        elif failures:
+            status = "FALHOU"
+            failures_count += 1
+        else:
+            status = "OK"
+            ok_count += 1
+
+        _print_result(
+            scenario,
+            turns,
+            failures,
+            status,
+            show_transcript=args.verbose or bool(failures) or technical,
+        )
+
+    evaluated = len(scenarios) - technical_count
+    print(
+        f"Avaliados: {evaluated} | "
+        f"Erros técnicos: {technical_count} | "
+        f"OK: {ok_count}"
+    )
+    return 0 if failures_count == 0 and technical_count == 0 else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -225,13 +354,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=3.0,
         help="Pausa em segundos entre mensagens (padrão: 3).",
     )
+    parser.add_argument(
+        "--scenario-delay",
+        type=float,
+        default=10.0,
+        help="Pausa extra em segundos entre cenários (padrão: 10).",
+    )
+    parser.add_argument(
+        "--only",
+        metavar="NOME",
+        default=None,
+        help="Executa apenas o cenário com o nome informado.",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Imprime a transcrição também nos cenários que passaram.",
+    )
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     try:
-        return asyncio.run(_run(args.delay))
+        return asyncio.run(_run(args))
     except KeyboardInterrupt:
         print("\nExecução interrompida.")
         return 130

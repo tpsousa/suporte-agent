@@ -236,13 +236,13 @@ class Orchestrator:
         self._store.save(session)
         self._log_decision(
             session,
-            ResponseAction.GIVE_STEPS,
+            ResponseAction.OUT_OF_SCOPE,
             "fora_de_escopo",
             None,
         )
         return AgentResult(
             reply=reply,
-            action=ResponseAction.GIVE_STEPS,
+            action=ResponseAction.OUT_OF_SCOPE,
             escalated=False,
             escalation_reason=None,
             summary=None,
@@ -265,9 +265,10 @@ class Orchestrator:
         top_score = chunks[0].score if chunks else None
 
         if decision.action == ResponseAction.ESCALATE:
+            reason = "llm_falhou" if decision.failed else "llm_escalate"
             return self._escalate(
                 session,
-                "llm_escalate",
+                reason,
                 reply=decision.reply or ESCALATION_REPLY,
                 summary=decision.summary,
                 score=top_score,
@@ -336,6 +337,8 @@ class Orchestrator:
             return SessionState.AWAITING_CONFIRMATION
         if action == ResponseAction.CLOSE_RESOLVED:
             return SessionState.RESOLVED
+        if action == ResponseAction.OUT_OF_SCOPE:
+            return SessionState.NEW
         return SessionState.ESCALATED
 
     @staticmethod
@@ -404,7 +407,9 @@ class Orchestrator:
         if self._tickets is None:
             return
         categoria = (
-            session.intent.value if session.intent is not None else "outros"
+            session.intent.value
+            if session.intent is not None
+            else "nao_classificado"
         )
         try:
             self._tickets.create_ticket(

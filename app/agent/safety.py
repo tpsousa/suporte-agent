@@ -5,15 +5,15 @@ import unicodedata
 # Lista fácil de editar: cada grupo tem um motivo e os termos que o disparam.
 ESCALATION_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
-        "pedido de reembolso, estorno ou ressarcimento",
+        "reembolso",
         ("reembolso", "estorno", "ressarcimento"),
     ),
     (
-        "pedido de cancelamento",
+        "cancelamento",
         ("cancelar", "cancelamento"),
     ),
     (
-        "risco de reclamação externa ou ação judicial",
+        "acao_externa",
         (
             "procon",
             "anatel",
@@ -25,11 +25,11 @@ ESCALATION_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "pedido de desconto ou abatimento",
+        "desconto",
         ("desconto", "abatimento"),
     ),
     (
-        "pedido de atendimento humano",
+        "pediu_humano",
         (
             "falar com atendente",
             "falar com um atendente",

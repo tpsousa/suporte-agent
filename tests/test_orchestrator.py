@@ -354,7 +354,7 @@ async def test_outros_without_faq_does_not_escalate_or_call_response_llm(
     )
 
     assert result.escalated is False
-    assert result.action == ResponseAction.GIVE_STEPS
+    assert result.action == ResponseAction.OUT_OF_SCOPE
     assert result.reply == OUT_OF_SCOPE_REPLY
     assert len(llm.calls) == 1
     assert llm.calls[0][0] == INTENT_SYSTEM_PROMPT
@@ -439,7 +439,7 @@ async def test_llm_error_on_response_escalates(
     result = await orchestrator.handle_message("s1", "minha internet está lenta")
 
     assert result.escalated is True
-    assert result.escalation_reason == "llm_escalate"
+    assert result.escalation_reason == "llm_falhou"
     assert len(llm.calls) == 2
 
 

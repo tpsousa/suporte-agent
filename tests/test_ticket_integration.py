@@ -129,8 +129,8 @@ async def test_escalation_creates_ticket_with_summary_and_history(
     assert isinstance(service, TicketService)
     ticket = service.get_open_ticket("s1")
     assert ticket is not None
-    assert ticket.categoria == "outros"
-    assert ticket.motivo_escalonamento is not None
+    assert ticket.categoria == "nao_classificado"
+    assert ticket.motivo_escalonamento == "reembolso"
     assert result.summary == ticket.resumo
     assert "Atendimento escalado por" in ticket.resumo
 

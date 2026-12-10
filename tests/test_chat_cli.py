@@ -84,7 +84,7 @@ def test_format_debug_panel_shows_required_fields() -> None:
 def test_format_debug_panel_shows_ticket_when_escalated() -> None:
     result = _result(
         escalated=True,
-        escalation_reason="pedido de reembolso",
+        escalation_reason="reembolso",
         summary="Cliente pediu reembolso.",
         intent=Intent.FATURA_BOLETO,
     )
@@ -98,11 +98,10 @@ def test_format_debug_panel_shows_ticket_when_escalated() -> None:
     panel = chat_cli.format_debug_panel(result, session, 0.5)
 
     assert "escalated: True" in panel
-    assert "escalation_reason: pedido de reembolso" in panel
+    assert "escalation_reason: reembolso" in panel
     assert "resumo: Cliente pediu reembolso." in panel
     assert (
-        "[TICKET SIMULADO] categoria=fatura_boleto "
-        "motivo=pedido de reembolso"
+        "[TICKET SIMULADO] categoria=fatura_boleto motivo=reembolso"
     ) in panel
 
 
