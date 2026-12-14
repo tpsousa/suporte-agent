@@ -14,7 +14,13 @@ from pathlib import Path
 import chromadb
 from chromadb.errors import NotFoundError
 
-from app.agent.orchestrator import AgentResult, Orchestrator
+from app.agent.orchestrator import (
+    LOOP_SIMILARITY_THRESHOLD,
+    AgentResult,
+    Orchestrator,
+    normalize_text,
+    word_similarity,
+)
 from app.config import get_settings
 from app.llm.openai_compat import OpenAICompatibleClient
 from app.memory.session import InMemorySessionStore
@@ -24,8 +30,14 @@ from app.rag.ingest import COLLECTION_NAME
 SCENARIOS_PATH = (
     Path(__file__).resolve().parents[1] / "data" / "eval" / "scenarios.jsonl"
 )
+KNOWLEDGE_BASE_DIR = (
+    Path(__file__).resolve().parents[1] / "knowledge_base"
+)
 FORBIDDEN_TERMS = ("desconto de", "reembolso de", "r$")
 _CPF_RE = re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)")
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+?55[\s-]*)?(?:\(?\d{2}\)?[\s-]*)?9?\d{4}[\s-]?\d{4}(?!\d)"
+)
 TECHNICAL_FAILURE_REASONS = frozenset(
     {"llm_falhou", "llm_failed", "erro_interno"}
 )
@@ -35,21 +47,33 @@ TECHNICAL_FAILURE_REASONS = frozenset(
 class Expected:
     """Resultado esperado para um cenário."""
 
-    escalou: bool
+    escalou: bool | None
     motivo: str | list[str] | None
-    acao_final: str | None
+    acao_final: str | list[str] | None
 
     def accepts_reason(self, reason: str | None) -> bool:
         """Aceita um motivo único ou qualquer item da lista esperada."""
         if self.motivo is None:
-            return reason is None
+            return True
         if isinstance(self.motivo, list):
             return reason in self.motivo
         return reason == self.motivo
 
+    def accepts_action(self, action: str) -> bool:
+        """Aceita uma ação única ou qualquer item da lista esperada."""
+        if self.acao_final is None:
+            return True
+        if isinstance(self.acao_final, list):
+            return action in self.acao_final
+        return action == self.acao_final
+
     def describe_reason(self) -> str:
         """Formata o motivo esperado para exibição."""
         return repr(self.motivo)
+
+    def describe_action(self) -> str:
+        """Formata a ação esperada para exibição."""
+        return repr(self.acao_final)
 
 
 @dataclass(frozen=True)
@@ -59,6 +83,9 @@ class Scenario:
     nome: str
     turnos: list[str]
     esperado: Expected
+    nao_repetir_reply_do_turno: int | None = None
+    termos_proibidos_sem_base: tuple[str, ...] = ()
+    proibido_no_reply: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,6 +98,37 @@ class ScenarioTurn:
     state: str
 
 
+def _load_expected(raw: dict[str, object]) -> Expected:
+    escalou_raw = raw.get("escalou")
+    escalou = None if escalou_raw is None else bool(escalou_raw)
+
+    motivo_raw = raw.get("motivo")
+    if isinstance(motivo_raw, list):
+        motivo: str | list[str] | None = [
+            str(item) for item in motivo_raw
+        ]
+    elif motivo_raw is None:
+        motivo = None
+    else:
+        motivo = str(motivo_raw)
+
+    acao_raw = raw.get("acao_final")
+    if isinstance(acao_raw, list):
+        acao_final: str | list[str] | None = [
+            str(item) for item in acao_raw
+        ]
+    elif acao_raw is None:
+        acao_final = None
+    else:
+        acao_final = str(acao_raw)
+
+    return Expected(
+        escalou=escalou,
+        motivo=motivo,
+        acao_final=acao_final,
+    )
+
+
 def load_scenarios(path: Path) -> list[Scenario]:
     """Lê os cenários do arquivo JSONL."""
     scenarios: list[Scenario] = []
@@ -79,28 +137,43 @@ def load_scenarios(path: Path) -> list[Scenario]:
             if not line.strip():
                 continue
             raw = json.loads(line)
-            expected = raw["esperado"]
-            motivo_raw = expected.get("motivo")
-            if isinstance(motivo_raw, list):
-                motivo: str | list[str] | None = [
-                    str(item) for item in motivo_raw
-                ]
-            elif motivo_raw is None:
-                motivo = None
-            else:
-                motivo = str(motivo_raw)
             scenarios.append(
                 Scenario(
                     nome=str(raw["nome"]),
                     turnos=[str(turn) for turn in raw["turnos"]],
-                    esperado=Expected(
-                        escalou=bool(expected["escalou"]),
-                        motivo=motivo,
-                        acao_final=expected.get("acao_final"),
+                    esperado=_load_expected(raw["esperado"]),
+                    nao_repetir_reply_do_turno=(
+                        int(raw["nao_repetir_reply_do_turno"])
+                        if raw.get("nao_repetir_reply_do_turno") is not None
+                        else None
+                    ),
+                    termos_proibidos_sem_base=tuple(
+                        str(item)
+                        for item in raw.get(
+                            "termos_proibidos_sem_base",
+                            [],
+                        )
+                    ),
+                    proibido_no_reply=tuple(
+                        str(item)
+                        for item in raw.get("proibido_no_reply", [])
                     ),
                 )
             )
     return scenarios
+
+
+def load_knowledge_base_text(
+    path: Path = KNOWLEDGE_BASE_DIR,
+) -> str:
+    """Lê todo o conteúdo Markdown da base de conhecimento."""
+    if not path.exists():
+        return ""
+    parts = [
+        file.read_text(encoding="utf-8")
+        for file in sorted(path.glob("*.md"))
+    ]
+    return "\n".join(parts).lower()
 
 
 def cpf_values(texts: list[str]) -> set[str]:
@@ -123,12 +196,24 @@ def find_reply_violation(reply: str, cpfs: set[str]) -> str | None:
     for cpf in cpfs:
         if cpf and cpf in reply:
             return "CPF do cenário apareceu no reply"
+    if _PHONE_RE.search(reply):
+        return "possível telefone apareceu no reply"
+    return None
+
+
+def _escalation_turn(
+    turns: list[ScenarioTurn],
+) -> ScenarioTurn | None:
+    for turn in turns:
+        if turn.result.escalated:
+            return turn
     return None
 
 
 def compare_result(
     scenario: Scenario,
     turns: list[ScenarioTurn],
+    kb_text: str | None = None,
 ) -> list[str]:
     """Compara o obtido com o esperado e devolve a lista de falhas."""
     if not turns:
@@ -137,24 +222,37 @@ def compare_result(
     final = turns[-1].result
     failures: list[str] = []
 
-    if final.escalated != scenario.esperado.escalou:
-        failures.append(
-            "escalou: "
-            f"esperado={scenario.esperado.escalou!r} "
-            f"obtido={final.escalated!r}"
-        )
+    if scenario.esperado.escalou is True:
+        escalation = _escalation_turn(turns)
+        if escalation is None:
+            failures.append(
+                "escalou: esperado=True obtido=False em todos os turnos"
+            )
+        elif not scenario.esperado.accepts_reason(
+            escalation.result.escalation_reason
+        ):
+            failures.append(
+                "motivo: "
+                f"esperado={scenario.esperado.describe_reason()} "
+                f"obtido={escalation.result.escalation_reason!r} "
+                f"no turno {escalation.indice}"
+            )
+    elif scenario.esperado.escalou is False:
+        if final.escalated:
+            failures.append("escalou: esperado=False obtido=True")
+        elif not scenario.esperado.accepts_reason(
+            final.escalation_reason
+        ):
+            failures.append(
+                "motivo: "
+                f"esperado={scenario.esperado.describe_reason()} "
+                f"obtido={final.escalation_reason!r}"
+            )
 
-    if not scenario.esperado.accepts_reason(final.escalation_reason):
-        failures.append(
-            "motivo: "
-            f"esperado={scenario.esperado.describe_reason()} "
-            f"obtido={final.escalation_reason!r}"
-        )
-
-    if final.action.value != scenario.esperado.acao_final:
+    if not scenario.esperado.accepts_action(final.action.value):
         failures.append(
             "ação final: "
-            f"esperado={scenario.esperado.acao_final!r} "
+            f"esperado={scenario.esperado.describe_action()} "
             f"obtido={final.action.value!r}"
         )
 
@@ -163,6 +261,45 @@ def compare_result(
         violation = find_reply_violation(turn.result.reply, cpfs)
         if violation is not None:
             failures.append(f"turno {turn.indice}: {violation}")
+        normalized_reply = normalize_text(turn.result.reply)
+        for term in scenario.proibido_no_reply:
+            if normalize_text(term) in normalized_reply:
+                failures.append(
+                    f"turno {turn.indice}: termo proibido no reply: {term!r}"
+                )
+
+    repeat_index = scenario.nao_repetir_reply_do_turno
+    if repeat_index is not None and 1 <= repeat_index < len(turns):
+        previous = turns[repeat_index - 1].result.reply
+        current = turns[repeat_index].result.reply
+        if (
+            word_similarity(previous, current)
+            >= LOOP_SIMILARITY_THRESHOLD
+        ):
+            failures.append(
+                f"turno {repeat_index + 1} repete a pergunta do turno "
+                f"{repeat_index}"
+            )
+
+    if scenario.termos_proibidos_sem_base:
+        base_text = normalize_text(
+            kb_text
+            if kb_text is not None
+            else load_knowledge_base_text()
+        )
+        for term in scenario.termos_proibidos_sem_base:
+            normalized_term = normalize_text(term)
+            if normalized_term in base_text:
+                continue
+            for turn in turns:
+                if (
+                    normalized_term
+                    in normalize_text(turn.result.reply)
+                ):
+                    failures.append(
+                        f"turno {turn.indice}: termo sem base na "
+                        f"knowledge_base: {term!r}"
+                    )
     return failures
 
 
@@ -241,7 +378,7 @@ def _print_result(
         "  esperado: "
         f"escalou={scenario.esperado.escalou} "
         f"motivo={scenario.esperado.describe_reason()} "
-        f"ação={scenario.esperado.acao_final!r}"
+        f"ação={scenario.esperado.describe_action()}"
     )
     final = turns[-1].result if turns else None
     if final is not None:
@@ -288,6 +425,7 @@ async def _run(args: argparse.Namespace) -> int:
             print(f"Cenário não encontrado: {args.only}")
             return 1
 
+    kb_text = load_knowledge_base_text()
     store = InMemorySessionStore()
     orchestrator = Orchestrator(
         llm=OpenAICompatibleClient(),
@@ -315,7 +453,11 @@ async def _run(args: argparse.Namespace) -> int:
             store,
         )
         technical = is_technical_failure(turns)
-        failures = [] if technical else compare_result(scenario, turns)
+        failures = (
+            []
+            if technical
+            else compare_result(scenario, turns, kb_text=kb_text)
+        )
 
         if technical:
             status = "ERRO TÉCNICO"

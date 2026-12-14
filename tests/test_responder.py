@@ -5,9 +5,14 @@ import logging
 
 import pytest
 
-from app.agent.responder import ResponseAction, generate_reply
+from app.agent.intent import Intent
+from app.agent.responder import (
+    ResponseAction,
+    _build_user_prompt,
+    generate_reply,
+)
 from app.llm.base import LLMError
-from app.memory.session import Session
+from app.memory.session import Session, Turn
 
 
 class _HttpError(Exception):
@@ -38,6 +43,25 @@ class ValidLLM:
                 "summary": "Cliente com lentidão.",
             }
         )
+
+
+def test_user_prompt_has_clear_roles_and_no_duplicate_current_message() -> None:
+    session = Session(
+        session_id="s1",
+        intent=Intent.INTERNET_LENTA,
+        history=[
+            Turn(role="cliente", texto="minha internet está lenta"),
+            Turn(role="agente", texto="Você está usando Wi-Fi ou cabo?"),
+            Turn(role="cliente", texto="wifi"),
+        ],
+    )
+
+    prompt = _build_user_prompt(session, "wifi", [])
+
+    assert "Cliente: minha internet está lenta" in prompt
+    assert "Agente: Você está usando Wi-Fi ou cabo?" in prompt
+    assert "Mensagem atual do cliente: wifi" in prompt
+    assert "Cliente: wifi" not in prompt
 
 
 async def test_llm_error_returns_failed_decision_and_logs_safe_details(

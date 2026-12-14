@@ -1,6 +1,8 @@
 """Orquestração do fluxo de atendimento do agente."""
 
 import logging
+import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -37,6 +39,28 @@ OUT_OF_SCOPE_REPLY = (
     "Sou o assistente virtual e cuido de assuntos de internet, fatura e planos. "
     "Se quiser, posso te encaminhar para um atendente."
 )
+LOOP_SIMILARITY_THRESHOLD = 0.7
+
+
+def normalize_text(text: str) -> str:
+    """Normaliza para comparação: minúsculas, sem acentos e sem pontuação."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    without_accents = "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    )
+    without_punctuation = re.sub(r"[^\w\s]", "", without_accents)
+    return " ".join(without_punctuation.split())
+
+
+def word_similarity(first: str, second: str) -> float:
+    """Similaridade de Jaccard entre as palavras dos dois textos."""
+    words_first = set(normalize_text(first).split())
+    words_second = set(normalize_text(second).split())
+    if not words_first and not words_second:
+        return 1.0
+    if not words_first or not words_second:
+        return 0.0
+    return len(words_first & words_second) / len(words_first | words_second)
 
 
 @dataclass(frozen=True)
@@ -118,6 +142,9 @@ class Orchestrator:
 
         if session.intent == Intent.OUTROS:
             return await self._handle_out_of_scope(session, message)
+
+        if self._has_diagnostic_loop(session):
+            return self._escalate(session, "loop_de_diagnostico")
 
         chunks = retrieve(message, session.intent, self._embedder)
         if not chunks:
@@ -308,6 +335,23 @@ class Orchestrator:
             escalation_reason=None,
             summary=decision.summary,
             intent=session.intent,
+        )
+
+    @staticmethod
+    def _has_diagnostic_loop(session: Session) -> bool:
+        """Detecta duas perguntas de diagnóstico praticamente iguais."""
+        if session.state != SessionState.DIAGNOSING:
+            return False
+        agent_replies = [
+            turn.texto
+            for turn in session.history
+            if turn.role == "agente"
+        ]
+        if len(agent_replies) < 2:
+            return False
+        return (
+            word_similarity(agent_replies[-2], agent_replies[-1])
+            >= LOOP_SIMILARITY_THRESHOLD
         )
 
     def _intent_escalation_reason(

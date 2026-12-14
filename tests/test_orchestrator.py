@@ -11,8 +11,10 @@ import app.rag.retriever as retriever_module
 from app.agent.intent import Intent
 from app.agent.orchestrator import (
     ALREADY_ESCALATED_REPLY,
+    LOOP_SIMILARITY_THRESHOLD,
     OUT_OF_SCOPE_REPLY,
     Orchestrator,
+    word_similarity,
 )
 from app.agent.prompts import INTENT_SYSTEM_PROMPT, RESPONSE_SYSTEM_PROMPT
 from app.agent.responder import ResponseAction
@@ -257,6 +259,51 @@ async def test_repeated_steps_escalate_problem_persistente(
     assert result.escalated is True
     assert result.escalation_reason == "problema_persistente"
     assert len(llm.calls) == 4
+
+    session = store.get("s1")
+    assert session is not None
+    assert session.state == SessionState.ESCALATED
+
+
+def test_word_similarity_ignores_case_accents_and_punctuation() -> None:
+    assert (
+        word_similarity(
+            "Você está no Wi-Fi?",
+            "voce esta no wifi",
+        )
+        == 1.0
+    )
+    assert (
+        word_similarity(
+            "Qual a luz do roteador?",
+            "O boleto já venceu?",
+        )
+        < LOOP_SIMILARITY_THRESHOLD
+    )
+
+
+async def test_repeated_diagnostic_question_escalates_without_new_llm_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    question = "Qual a luz do roteador está acesa?"
+    orchestrator, llm, store = _build_agent(
+        tmp_path,
+        monkeypatch,
+        [
+            _intent_json(),
+            _decision_json(reply=question),
+            _decision_json(reply=question),
+        ],
+    )
+
+    await orchestrator.handle_message("s1", "minha internet está lenta")
+    await orchestrator.handle_message("s1", "o wifi está ruim")
+    result = await orchestrator.handle_message("s1", "continua lenta")
+
+    assert result.escalated is True
+    assert result.escalation_reason == "loop_de_diagnostico"
+    assert len(llm.calls) == 3
 
     session = store.get("s1")
     assert session is not None

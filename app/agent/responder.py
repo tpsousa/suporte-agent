@@ -67,9 +67,13 @@ def _build_user_prompt(
     ):
         history = history[:-1]
 
+    role_labels = {"cliente": "Cliente", "agente": "Agente"}
     lines = ["Histórico recente da conversa:"]
     if history:
-        lines.extend(f"{turn.role}: {turn.texto}" for turn in history)
+        lines.extend(
+            f"{role_labels.get(turn.role, turn.role)}: {turn.texto}"
+            for turn in history
+        )
     else:
         lines.append("(sem histórico)")
 
