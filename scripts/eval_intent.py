@@ -1,5 +1,6 @@
 """Avalia o classificador de intenções contra uma base rotulada."""
 
+import argparse
 import asyncio
 import json
 from collections import Counter
@@ -7,6 +8,12 @@ from pathlib import Path
 
 from app.agent.intent import Intent, classify_intent
 from app.llm.base import LLMClient, LLMError
+from app.llm.cache import (
+    DEFAULT_CACHE_PATH,
+    build_eval_client,
+    clear_cache,
+    format_usage,
+)
 from app.llm.openai_compat import OpenAICompatibleClient
 
 EVAL_PATH = Path(__file__).resolve().parents[1] / "data" / "eval" / "intents.jsonl"
@@ -59,15 +66,25 @@ def _print_confusion_matrix(matrix: Counter[tuple[str, str]]) -> None:
         print(f"{expected:<{width}} | {counts}")
 
 
-async def main() -> None:
+async def _run(args: argparse.Namespace) -> int:
     examples = _load_examples(EVAL_PATH)
-    client = OpenAICompatibleClient()
+    real_client = OpenAICompatibleClient()
 
-    print(f"Provider: {client.provider}")
-    print(f"Base URL: {client.base_url}")
-    print(f"Model: {client.model}")
+    print(f"Provider: {real_client.provider}")
+    print(f"Base URL: {real_client.base_url}")
+    print(f"Model: {real_client.model}")
+    if args.clear_cache:
+        if clear_cache(DEFAULT_CACHE_PATH):
+            print(f"Cache limpo: {DEFAULT_CACHE_PATH}")
+        else:
+            print("Cache já estava vazio.")
     print()
 
+    client = build_eval_client(
+        real_client,
+        DEFAULT_CACHE_PATH,
+        use_cache=not args.no_cache,
+    )
     tracked_client = _ErrorTrackingLLM(client)
     total = len(examples)
     correct = 0
@@ -88,6 +105,7 @@ async def main() -> None:
                 print("Motivos reais:")
                 for error in startup_errors:
                     print(f"  - {error}")
+                print(format_usage(client))
                 raise SystemExit(1)
 
         predicted = result.intent.value
@@ -115,16 +133,45 @@ async def main() -> None:
     print("Mensagens classificadas incorretamente:")
     if not wrong:
         print("  Nenhuma.")
-        return
+    else:
+        for message, expected, predicted, confidence, failed in wrong:
+            failure_note = " (falha do LLM)" if failed else ""
+            print(f"  - {message}")
+            print(
+                f"    esperado={expected} previsto={predicted} "
+                f"confiança={confidence:.2f}{failure_note}"
+            )
 
-    for message, expected, predicted, confidence, failed in wrong:
-        failure_note = " (falha do LLM)" if failed else ""
-        print(f"  - {message}")
-        print(
-            f"    esperado={expected} previsto={predicted} "
-            f"confiança={confidence:.2f}{failure_note}"
-        )
+    print()
+    print(format_usage(client))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Avalia o classificador de intenções contra um dataset."
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Ignora o cache e faz todas as chamadas à API.",
+    )
+    parser.add_argument(
+        "--clear-cache",
+        action="store_true",
+        help="Apaga o cache antes de executar a avaliação.",
+    )
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    try:
+        return asyncio.run(_run(args))
+    except KeyboardInterrupt:
+        print("\nExecução interrompida.")
+        return 130
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(main())

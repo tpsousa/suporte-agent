@@ -22,6 +22,12 @@ from app.agent.orchestrator import (
     word_similarity,
 )
 from app.config import get_settings
+from app.llm.cache import (
+    DEFAULT_CACHE_PATH,
+    build_eval_client,
+    clear_cache,
+    format_usage,
+)
 from app.llm.openai_compat import OpenAICompatibleClient
 from app.memory.session import InMemorySessionStore
 from app.rag.embeddings import FastEmbedEmbedder
@@ -405,6 +411,12 @@ async def _run(args: argparse.Namespace) -> int:
     print(f"Provider: {settings.llm_provider}")
     print(f"Model: {settings.llm_model}")
 
+    if args.clear_cache:
+        if clear_cache(DEFAULT_CACHE_PATH):
+            print(f"Cache limpo: {DEFAULT_CACHE_PATH}")
+        else:
+            print("Cache já estava vazio.")
+
     chunk_count = _rag_chunk_count(settings.chroma_path)
     print(f"RAG: {chunk_count} chunks na coleção '{COLLECTION_NAME}'.")
     if chunk_count == 0:
@@ -427,8 +439,13 @@ async def _run(args: argparse.Namespace) -> int:
 
     kb_text = load_knowledge_base_text()
     store = InMemorySessionStore()
+    llm_client = build_eval_client(
+        OpenAICompatibleClient(),
+        DEFAULT_CACHE_PATH,
+        use_cache=not args.no_cache,
+    )
     orchestrator = Orchestrator(
-        llm=OpenAICompatibleClient(),
+        llm=llm_client,
         embedder=FastEmbedEmbedder(),
         store=store,
         settings=settings,
@@ -483,6 +500,7 @@ async def _run(args: argparse.Namespace) -> int:
         f"Erros técnicos: {technical_count} | "
         f"OK: {ok_count}"
     )
+    print(format_usage(llm_client))
     return 0 if failures_count == 0 and technical_count == 0 else 1
 
 
@@ -512,6 +530,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="Imprime a transcrição também nos cenários que passaram.",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Ignora o cache e faz todas as chamadas à API.",
+    )
+    parser.add_argument(
+        "--clear-cache",
+        action="store_true",
+        help="Apaga o cache antes de executar os cenários.",
     )
     return parser
 
